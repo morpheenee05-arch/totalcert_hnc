@@ -45,4 +45,4 @@ if (-not (Test-Path $OutDll)) {
 }
 Copy-Item $OutDll $ResDll -Force
 $kb = [math]::Round((Get-Item $ResDll).Length / 1KB, 1)
-Write-Host ("Done: {0} ({1} KB)" -f $ResDll, $kb)
+Write-Host "Done chrome_abe.dll ${kb}KB at $ResDll"

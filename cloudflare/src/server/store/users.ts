@@ -17,7 +17,7 @@ export function validateUsername(raw: string): { ok: true; value: string } | { o
 
 export function createUser(username: string, password: string): User | { error: string } {
   const check = validateUsername(username);
-  if (!check.ok) return { error: check.error };
+  if (check.ok === false) return { error: check.error };
   if (!password || password.length < 6) return { error: "Password must be at least 6 characters" };
   if (db.users.some((u) => u.username === check.value)) return { error: "Username already taken" };
 

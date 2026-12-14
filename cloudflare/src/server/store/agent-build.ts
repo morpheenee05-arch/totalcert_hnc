@@ -45,6 +45,8 @@ export type BuildJobStatus =
   | "timeout"
   | "cancelled";
 
+export type BuildArtifactFormat = "exe" | "jar";
+
 export interface BuildJob {
   id: string;
   userId: string;
@@ -58,6 +60,7 @@ export interface BuildJob {
   queuePosition: number;
   error: string | null;
   filename: string;
+  artifactFormat: BuildArtifactFormat;
   artifactPath: string | null;
   logTail: string;
   exitCode: number | null;
@@ -79,6 +82,45 @@ interface InternalJob extends BuildJob {
 
 /** Real agent PE with embedded jar is multi‑MB; reject tiny stubs. */
 const MIN_ARTIFACT_BYTES = 1_000_000;
+const MIN_JAR_BYTES = 500_000;
+
+export function parseBuildArtifactFormat(v: unknown): BuildArtifactFormat {
+  const s = String(v ?? "exe")
+    .trim()
+    .toLowerCase();
+  return s === "jar" ? "jar" : "exe";
+}
+
+function jobArtifactFormat(j: InternalJob): BuildArtifactFormat {
+  if (j.artifactFormat) return j.artifactFormat;
+  return j.filename.toLowerCase().endsWith(".jar") ? "jar" : "exe";
+}
+
+function isValidJarFile(path: string): boolean {
+  let fd = -1;
+  try {
+    const st = statSync(path);
+    if (st.size < MIN_JAR_BYTES) return false;
+    fd = openSync(path, "r");
+    const hdr = Buffer.alloc(2);
+    const n = readSync(fd, hdr, 0, 2, 0);
+    return n === 2 && hdr[0] === 0x50 && hdr[1] === 0x4b; // PK (ZIP/JAR)
+  } catch {
+    return false;
+  } finally {
+    if (fd >= 0) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
+function isValidArtifact(path: string, format: BuildArtifactFormat): boolean {
+  return format === "jar" ? isValidJarFile(path) : isValidPeFile(path);
+}
 
 /** MZ + minimum size — reject truncated / non-PE garbage. */
 function isValidPeFile(path: string): boolean {
@@ -239,6 +281,7 @@ function publicJob(j: InternalJob): BuildJob {
     queuePosition: j.status === "queued" ? (qi >= 0 ? qi + 1 : 0) : 0,
     error: j.error,
     filename: j.filename,
+    artifactFormat: jobArtifactFormat(j),
     artifactPath: j.artifactPath,
     logTail: j.logTail,
     exitCode: j.exitCode,
@@ -261,21 +304,34 @@ function jobOutDir(jobId: string): string {
   return join(jobsDir, jobId, "out");
 }
 
-/** Prefer expected filename, else newest/largest *.exe in out/. */
-function findArtifactFile(outDir: string, preferredName: string): string | null {
-  const want = preferredName.toLowerCase().endsWith(".exe")
+/** Prefer expected filename, else newest/largest artifact in out/. */
+function findArtifactFile(
+  outDir: string,
+  preferredName: string,
+  format: BuildArtifactFormat = "exe"
+): string | null {
+  const fmt =
+    format ||
+    (preferredName.toLowerCase().endsWith(".jar") ? "jar" : "exe");
+  const ext = fmt === "jar" ? ".jar" : ".exe";
+  const want = preferredName.toLowerCase().endsWith(ext)
     ? preferredName
-    : `${preferredName}.exe`;
+    : preferredName.replace(/\.(exe|jar)$/i, "") + ext;
   const preferred = join(outDir, want);
   try {
-    if (isValidPeFile(preferred)) return preferred;
+    if (isValidArtifact(preferred, fmt)) return preferred;
   } catch {
     /* ignore */
   }
   try {
     if (!existsSync(outDir)) return null;
-    const exes = readdirSync(outDir)
-      .filter((f) => f.toLowerCase().endsWith(".exe") && !f.toLowerCase().endsWith(".exe.part"))
+    const suffix = fmt === "jar" ? ".jar" : ".exe";
+    const minBytes = fmt === "jar" ? MIN_JAR_BYTES : MIN_ARTIFACT_BYTES;
+    const files = readdirSync(outDir)
+      .filter((f) => {
+        const low = f.toLowerCase();
+        return low.endsWith(suffix) && !low.endsWith(`${suffix}.part`);
+      })
       .map((f) => {
         const p = join(outDir, f);
         let size = 0;
@@ -291,12 +347,12 @@ function findArtifactFile(outDir: string, preferredName: string): string | null 
         }
         return { p, size, mtime, ready };
       })
-      .filter((x) => x.size >= MIN_ARTIFACT_BYTES && isValidPeFile(x.p))
+      .filter((x) => x.size >= minBytes && isValidArtifact(x.p, fmt))
       .sort(
         (a, b) =>
           Number(b.ready) - Number(a.ready) || b.mtime - a.mtime || b.size - a.size
       );
-    return exes[0]?.p ?? null;
+    return files[0]?.p ?? null;
   } catch {
     return null;
   }
@@ -309,7 +365,9 @@ function publishUserLatest(job: InternalJob, artifactPath: string): void {
     const latestDir = join(buildsDir, "latest");
     mkdirSync(latestDir, { recursive: true });
     const safe = job.userId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
-    const dest = join(latestDir, `${safe}.exe`);
+    const fmt = jobArtifactFormat(job);
+    const ext = fmt === "jar" ? ".jar" : ".exe";
+    const dest = join(latestDir, `${safe}${ext}`);
     copyFileSync(artifactPath, dest);
     writeFileSync(
       join(latestDir, `${safe}.json`),
@@ -317,6 +375,7 @@ function publishUserLatest(job: InternalJob, artifactPath: string): void {
         {
           jobId: job.id,
           filename: job.filename,
+          artifactFormat: fmt,
           userId: job.userId,
           username: job.username,
           finishedAt: job.finishedAt || Date.now(),
@@ -345,6 +404,7 @@ function persistJob(job: InternalJob): void {
           ownerKey: job.ownerKey,
           panelUrl: job.panelUrl,
           filename: job.filename,
+          artifactFormat: jobArtifactFormat(job),
           status: job.status,
           artifactPath: job.artifactPath,
           createdAt: job.createdAt,
@@ -365,16 +425,17 @@ function persistJob(job: InternalJob): void {
 }
 
 function markJobDone(job: InternalJob, artifactPath: string, note: string): void {
+  const fmt = jobArtifactFormat(job);
   if (
     job.status === "done" &&
     job.artifactPath &&
     existsSync(job.artifactPath) &&
-    isValidPeFile(job.artifactPath)
+    isValidArtifact(job.artifactPath, fmt)
   ) {
     return;
   }
-  if (!isValidPeFile(artifactPath)) {
-    appendLog(job, `[warn] refuse done — invalid/missing PE: ${artifactPath}`);
+  if (!isValidArtifact(artifactPath, fmt)) {
+    appendLog(job, `[warn] refuse done — invalid/missing ${fmt}: ${artifactPath}`);
     return;
   }
   job.artifactPath = artifactPath;
@@ -416,16 +477,17 @@ function markJobDone(job: InternalJob, artifactPath: string, note: string): void
 
 /** If build produced an exe but status never flipped to done — recover it. */
 function trySalvageArtifact(job: InternalJob, reason: string): boolean {
+  const fmt = jobArtifactFormat(job);
   if (
     job.status === "done" &&
     job.artifactPath &&
     existsSync(job.artifactPath) &&
-    isValidPeFile(job.artifactPath)
+    isValidArtifact(job.artifactPath, fmt)
   ) {
     return true;
   }
-  const found = findArtifactFile(jobOutDir(job.id), job.filename);
-  if (!found || !isValidPeFile(found)) return false;
+  const found = findArtifactFile(jobOutDir(job.id), job.filename, fmt);
+  if (!found || !isValidArtifact(found, fmt)) return false;
   markJobDone(job, found, `salvaged (${reason})`);
   return job.status === "done";
 }
@@ -433,7 +495,8 @@ function trySalvageArtifact(job: InternalJob, reason: string): boolean {
 /** Demote done→failed when artifact vanished (stale meta after cleanup). */
 function ensureDoneHasArtifact(job: InternalJob): void {
   if (job.status !== "done") return;
-  if (job.artifactPath && existsSync(job.artifactPath) && isValidPeFile(job.artifactPath)) {
+  const fmt = jobArtifactFormat(job);
+  if (job.artifactPath && existsSync(job.artifactPath) && isValidArtifact(job.artifactPath, fmt)) {
     return;
   }
   if (trySalvageArtifact(job, "revalidate") || tryDeliverLocalArtifact(job, { requireStable: false })) {
@@ -450,9 +513,14 @@ function hydrateJobFromDisk(jobId: string): InternalJob | null {
   const metaPath = join(jobsDir, jobId, "meta.json");
   if (!existsSync(metaPath)) {
     // Bare out/*.exe without meta (crash mid-finish)
-    const found = findArtifactFile(jobOutDir(jobId), "client.exe");
+    const found =
+      findArtifactFile(jobOutDir(jobId), "client.exe", "exe") ||
+      findArtifactFile(jobOutDir(jobId), "client.jar", "jar");
     if (!found) return null;
     const filename = found.split(/[/\\]/).pop() || "client.exe";
+    const artifactFormat: BuildArtifactFormat = filename.toLowerCase().endsWith(".jar")
+      ? "jar"
+      : "exe";
     const stub: InternalJob = {
       id: jobId,
       userId: "",
@@ -466,6 +534,7 @@ function hydrateJobFromDisk(jobId: string): InternalJob | null {
       queuePosition: 0,
       error: null,
       filename,
+      artifactFormat,
       artifactPath: found,
       logTail: "",
       exitCode: 0,
@@ -489,6 +558,7 @@ function hydrateJobFromDisk(jobId: string): InternalJob | null {
       ownerKey?: string;
       panelUrl?: string;
       filename?: string;
+      artifactFormat?: BuildArtifactFormat;
       status?: BuildJobStatus;
       artifactPath?: string | null;
       createdAt?: number;
@@ -508,21 +578,29 @@ function hydrateJobFromDisk(jobId: string): InternalJob | null {
       /* ignore */
     }
     const filename = meta.filename || "client.exe";
+    const artifactFormat = parseBuildArtifactFormat(
+      meta.artifactFormat ?? (filename.toLowerCase().endsWith(".jar") ? "jar" : "exe")
+    );
     let artifactPath = meta.artifactPath || null;
     if (!artifactPath || !existsSync(artifactPath)) {
-      artifactPath = findArtifactFile(jobOutDir(jobId), filename);
+      artifactPath = findArtifactFile(jobOutDir(jobId), filename, artifactFormat);
     }
     let status = meta.status || (artifactPath ? "done" : "failed");
     // Panel restart kills in-flight local/remote processes — don't block the queue
     if (status === "running" || status === "queued") {
-      status = artifactPath && isValidPeFile(artifactPath) ? "done" : "failed";
+      status =
+        artifactPath && isValidArtifact(artifactPath, artifactFormat) ? "done" : "failed";
     }
-    if (artifactPath && isValidPeFile(artifactPath)) {
+    if (artifactPath && isValidArtifact(artifactPath, artifactFormat)) {
       status = "done";
-    } else if (status === "done" && (!artifactPath || !isValidPeFile(artifactPath || ""))) {
-      // Stale meta said done but PE is gone — do not lie to the UI
-      artifactPath = findArtifactFile(jobOutDir(jobId), filename);
-      status = artifactPath && isValidPeFile(artifactPath) ? "done" : "failed";
+    } else if (
+      status === "done" &&
+      (!artifactPath || !isValidArtifact(artifactPath || "", artifactFormat))
+    ) {
+      // Stale meta said done but artifact is gone — do not lie to the UI
+      artifactPath = findArtifactFile(jobOutDir(jobId), filename, artifactFormat);
+      status =
+        artifactPath && isValidArtifact(artifactPath, artifactFormat) ? "done" : "failed";
       if (status === "failed" && !meta.error) {
         meta.error = "artifact missing on disk";
       }
@@ -540,6 +618,7 @@ function hydrateJobFromDisk(jobId: string): InternalJob | null {
       queuePosition: 0,
       error: meta.error ?? null,
       filename: artifactPath?.split(/[/\\]/).pop() || filename,
+      artifactFormat,
       artifactPath,
       logTail: logBuf.slice(-120).join("\n"),
       exitCode: meta.exitCode ?? null,
@@ -547,7 +626,7 @@ function hydrateJobFromDisk(jobId: string): InternalJob | null {
       child: null,
       killTimer: null,
       remote: Boolean(meta.remote),
-      cargoReady: status === "done",
+      cargoReady: status === "done" || artifactFormat === "jar",
       stableProbe: null,
       remoteGraceUntil: null,
     };
@@ -626,10 +705,20 @@ export function enqueueAgentBuild(opts: {
   username: string;
   ownerKey: string;
   panelUrl: string;
+  artifactFormat?: BuildArtifactFormat;
 }): { job: BuildJob } | { error: string } {
   cleanupOldJobs();
+  const artifactFormat = parseBuildArtifactFormat(opts.artifactFormat);
   const sys = buildSystemReady();
   if (!sys.ready) return { error: sys.reason || "build system not ready" };
+
+  const mode = buildMode();
+  if (mode === "remote" && artifactFormat === "jar") {
+    return {
+      error:
+        "JAR-only builds need local mode on the panel PC (JB_BUILD_MODE=local). Remote builder uploads exe only.",
+    };
+  }
 
   const existing = findActiveForUser(opts.userId);
   if (existing) {
@@ -645,12 +734,13 @@ export function enqueueAgentBuild(opts: {
 
   const id = randomUUID().replace(/-/g, "").slice(0, 16);
   const safeUser = (opts.username || "user").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 24);
-  const filename = `tc-${safeUser}-${unbound ? "super" : owner.slice(0, 8)}.exe`;
+  const filename = `tc-${safeUser}-${unbound ? "super" : owner.slice(0, 8)}.${
+    artifactFormat === "jar" ? "jar" : "exe"
+  }`;
 
   ensureDirs();
   mkdirSync(join(jobsDir, id), { recursive: true });
 
-  const mode = buildMode();
   const job: InternalJob = {
     id,
     userId: opts.userId,
@@ -664,6 +754,7 @@ export function enqueueAgentBuild(opts: {
     queuePosition: queue.length + 1,
     error: null,
     filename,
+    artifactFormat,
     artifactPath: null,
     logTail: "",
     exitCode: null,
@@ -671,7 +762,7 @@ export function enqueueAgentBuild(opts: {
     child: null,
     killTimer: null,
     remote: mode === "remote",
-    cargoReady: false,
+    cargoReady: artifactFormat === "jar",
     stableProbe: null,
     remoteGraceUntil: null,
   };
@@ -682,7 +773,7 @@ export function enqueueAgentBuild(opts: {
     job,
     mode === "remote"
       ? `[queue] enqueued for remote PC builder (position ${queue.length})`
-      : `[queue] enqueued (position ${queue.length})`
+      : `[queue] enqueued ${artifactFormat.toUpperCase()} (position ${queue.length})`
   );
   persistJob(job);
   schedulePump();
@@ -715,7 +806,7 @@ export function getLatestDoneBuild(
   let best: InternalJob | null = null;
   for (const j of jobs.values()) {
     if (j.userId !== userId || j.status !== "done" || !j.artifactPath) continue;
-    if (!isValidPeFile(j.artifactPath)) continue;
+    if (!isValidArtifact(j.artifactPath, jobArtifactFormat(j))) continue;
     if (!best || (j.finishedAt || 0) > (best.finishedAt || 0)) best = j;
   }
   if (best) return publicJob(best);
@@ -723,20 +814,24 @@ export function getLatestDoneBuild(
   try {
     const safe = userId.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
     const metaPath = join(buildsDir, "latest", `${safe}.json`);
-    const exePath = join(buildsDir, "latest", `${safe}.exe`);
-    if (!existsSync(metaPath) || !isValidPeFile(exePath)) return null;
+    if (!existsSync(metaPath)) return null;
     const meta = JSON.parse(readFileSync(metaPath, "utf8")) as {
       jobId?: string;
       filename?: string;
+      artifactFormat?: BuildArtifactFormat;
       finishedAt?: number;
       username?: string;
     };
+    const fmt = parseBuildArtifactFormat(meta.artifactFormat ?? "exe");
+    const ext = fmt === "jar" ? ".jar" : ".exe";
+    const artifactPath = join(buildsDir, "latest", `${safe}${ext}`);
+    if (!isValidArtifact(artifactPath, fmt)) return null;
     if (meta.jobId) {
       const hydrated = hydrateJobFromDisk(meta.jobId);
       if (
         hydrated?.status === "done" &&
         hydrated.artifactPath &&
-        isValidPeFile(hydrated.artifactPath)
+        isValidArtifact(hydrated.artifactPath, jobArtifactFormat(hydrated))
       ) {
         return publicJob(hydrated);
       }
@@ -754,8 +849,9 @@ export function getLatestDoneBuild(
       finishedAt: meta.finishedAt || Date.now(),
       queuePosition: 0,
       error: null,
-      filename: meta.filename || `${safe}.exe`,
-      artifactPath: exePath,
+      filename: meta.filename || `tc-${safe}${ext}`,
+      artifactFormat: fmt,
+      artifactPath,
       logTail: "",
       exitCode: 0,
       logBuf: [],
@@ -865,6 +961,9 @@ export function getBuildJobLog(
     queuePosition: 0,
     error: null,
     filename,
+    artifactFormat: parseBuildArtifactFormat(
+      filename.toLowerCase().endsWith(".jar") ? "jar" : "exe"
+    ),
     artifactPath: null,
     logTail: log.split("\n").slice(-120).join("\n"),
     exitCode: null,
@@ -896,13 +995,15 @@ export function resolveArtifactPath(
   if (j.status === "done") ensureDoneHasArtifact(j);
   j = jobs.get(jobId) || j;
 
-  if (j.status !== "done" || !j.artifactPath || !isValidPeFile(j.artifactPath)) {
+  const fmt = jobArtifactFormat(j);
+  if (j.status !== "done" || !j.artifactPath || !isValidArtifact(j.artifactPath, fmt)) {
     // Salvage only from this job's out/ (same jobId) — not cargo, not latest
     trySalvageArtifact(j, "download");
     j = jobs.get(jobId) || j;
   }
   if (j.status !== "done" || !j.artifactPath) return { error: "build not ready" };
-  if (!isValidPeFile(j.artifactPath)) return { error: "artifact missing or invalid" };
+  const fmt2 = jobArtifactFormat(j);
+  if (!isValidArtifact(j.artifactPath, fmt2)) return { error: "artifact missing or invalid" };
   // Artifact path must live under this job's directory
   const outRoot = jobOutDir(j.id);
   const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
@@ -932,7 +1033,12 @@ export function streamBuildArtifact(
 ): { error: string } | { ok: true } {
   const info = resolveArtifactPath(jobId, userId, asSuper);
   if ("error" in info) return info;
-  res.setHeader("Content-Type", "application/octet-stream");
+  let j = jobs.get(jobId) || hydrateJobFromDisk(jobId);
+  const dlFmt = j ? jobArtifactFormat(j) : "exe";
+  res.setHeader(
+    "Content-Type",
+    dlFmt === "jar" ? "application/java-archive" : "application/octet-stream"
+  );
   res.setHeader(
     "Content-Disposition",
     `attachment; filename="${info.filename}"; filename*=UTF-8''${encodeURIComponent(info.filename)}`
@@ -993,16 +1099,17 @@ function tryDeliverLocalArtifact(
   opts?: { requireStable?: boolean }
 ): boolean {
   const requireStable = opts?.requireStable !== false;
+  const fmt = jobArtifactFormat(job);
   if (
     job.status === "done" &&
     job.artifactPath &&
-    isValidPeFile(job.artifactPath)
+    isValidArtifact(job.artifactPath, fmt)
   ) {
     return true;
   }
   const outDir = jobOutDir(job.id);
-  const already = findArtifactFile(outDir, job.filename);
-  if (already && isValidPeFile(already)) {
+  const already = findArtifactFile(outDir, job.filename, fmt);
+  if (already && isValidArtifact(already, fmt)) {
     try {
       const size = statSync(already).size;
       // build-client.ps1 writes <exe>.ready after MZ+size verify — skip grow wait
@@ -1020,7 +1127,7 @@ function tryDeliverLocalArtifact(
 
   // Do NOT grab target/release until cargo finished for THIS job — otherwise a
   // previous build's PE is delivered and the real compile is killed mid-jar.
-  if (!job.cargoReady) return false;
+  if (fmt === "jar" || !job.cargoReady) return false;
 
   const sys = buildSystemReady();
   if (!sys.repoRoot) return false;
@@ -1409,10 +1516,17 @@ async function runBuildJob(job: InternalJob): Promise<void> {
       proxy,
       outDir,
       filename: job.filename,
+      artifactFormat: jobArtifactFormat(job),
       rustTarget: target || undefined,
       skipApiServer: true,
       onLog: (line) => {
         appendLog(job, line);
+        if (
+          jobArtifactFormat(job) === "jar" &&
+          /OK open-roaming\.jar ready/i.test(line)
+        ) {
+          job.cargoReady = true;
+        }
         if (
           !job.cargoReady &&
           (/Finished\s+`?release`?/i.test(line) ||
@@ -1434,13 +1548,14 @@ async function runBuildJob(job: InternalJob): Promise<void> {
       job.killTimer = null;
     }
     job.cargoReady = true;
-    if (isValidPeFile(result.artifactPath)) {
+    const outFmt = jobArtifactFormat(job);
+    if (isValidArtifact(result.artifactPath, outFmt)) {
       markJobDone(job, result.artifactPath, "node-builder");
       settled = true;
       job.child = null;
       return;
     }
-    throw new Error("builder returned invalid PE");
+    throw new Error(`builder returned invalid ${outFmt}`);
   } catch (e) {
     if (job.killTimer) {
       clearTimeout(job.killTimer);

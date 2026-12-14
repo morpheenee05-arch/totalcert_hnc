@@ -5,7 +5,7 @@ export async function verifyToken(
   _ip: string | null
 ): Promise<{ success: boolean; demo?: boolean; errors?: string[] }> {
   if (!token) return { success: false, errors: ["missing-token"] };
-  if (!turnstileEnabled()) {
+  if (!turnstileEnabled) {
     return { success: true, demo: true };
   }
   try {

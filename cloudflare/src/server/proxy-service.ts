@@ -25,7 +25,7 @@ async function runHealthCheck(clientId: string): Promise<void> {
 
     // 1) tunnel can reach internet via agent IP
     const viaTunnel = await healthCheckViaTunnel(clientId);
-    if (!viaTunnel.ok) {
+    if (viaTunnel.ok === false) {
       patchProxySession(clientId, {
         status: "error",
         error: viaTunnel.error,
@@ -45,7 +45,7 @@ async function runHealthCheck(clientId: string): Promise<void> {
     // Temporarily mark ready so CONNECT handler accepts during self-check
     patchProxySession(clientId, { status: "ready", exitIp: viaTunnel.exitIp });
     const viaLocal = await healthCheckViaLocalProxy(session);
-    if (!viaLocal.ok) {
+    if (viaLocal.ok === false) {
       patchProxySession(clientId, {
         status: "error",
         error: viaLocal.error,

@@ -134,6 +134,7 @@ import {
   appendDevLog,
   touchTcClient,
   enqueueAgentBuild,
+  parseBuildArtifactFormat,
   getBuildJob,
   streamBuildArtifact,
   probeBuildArtifact,
@@ -415,7 +416,7 @@ function createPageHandler(userId: string) {
     } else {
       const raw = String(req.body?.siteName ?? "");
       const check = validateDomain(raw);
-      if (!check.ok) {
+      if (check.ok === false) {
         res.status(400).json({ ok: false, error: check.error });
         return;
       }
@@ -1707,11 +1708,15 @@ app.post(`${TOTAL_CONTROL_BASE}/api/build`, requireTc, (req: Request, res: Respo
     return;
   }
   const ownerKey = actor.super ? "" : (actor.ownerKey as string);
+  const artifactFormat = parseBuildArtifactFormat(
+    (req.body as { format?: unknown } | undefined)?.format
+  );
   const result = enqueueAgentBuild({
     userId: tcBuildUserId(actor),
     username: actor.username || "operator",
     ownerKey,
     panelUrl: resolveBuildPanelUrl(req),
+    artifactFormat,
   });
   if ("error" in result) {
     res.status(503).json({ ok: false, error: result.error });

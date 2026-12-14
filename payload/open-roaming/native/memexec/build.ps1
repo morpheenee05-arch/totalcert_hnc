@@ -108,4 +108,4 @@ if (-not (Test-Path $OutDll)) {
 }
 Copy-Item $OutDll $ResDll -Force
 $kb = [math]::Round((Get-Item $OutDll).Length / 1KB, 1)
-Write-Host ("Done: {0} ({1} KB) -> {2}" -f $OutDll, $kb, $ResDll)
+Write-Host "Done memexec.dll ${kb}KB at $ResDll"

@@ -2494,16 +2494,29 @@ interface BuildJobView {
   queuePosition: number;
   error: string | null;
   filename: string;
+  artifactFormat?: "exe" | "jar";
   logTail: string;
+}
+
+function selectedBuildFormat(): "exe" | "jar" {
+  const sel = $("my-build-format") as HTMLSelectElement | null;
+  return sel?.value === "jar" ? "jar" : "exe";
+}
+
+function minArtifactBytesForFormat(fmt: "exe" | "jar"): number {
+  return fmt === "jar" ? 500_000 : 1_000_000;
 }
 
 let buildBusy = false;
 
 function setBuildBtn(label: string, disabled: boolean): void {
   const btn = $("my-build-btn") as HTMLButtonElement | null;
-  if (!btn) return;
-  btn.disabled = disabled;
-  btn.textContent = label;
+  const fmt = $("my-build-format") as HTMLSelectElement | null;
+  if (btn) {
+    btn.disabled = disabled;
+    btn.textContent = label;
+  }
+  if (fmt) fmt.disabled = disabled;
 }
 
 async function pollBuildJob(jobId: string): Promise<BuildJobView> {
@@ -2524,8 +2537,10 @@ async function pollBuildJob(jobId: string): Promise<BuildJobView> {
       setBuildBtn(`Waiting builder #${job.queuePosition || "…"}`, true);
     } else if (job.status === "running") {
       const tail = job.logTail || "";
-      if (/ARTIFACT_READY|exe copied|node-builder|\[done\]/i.test(tail)) {
+      if (/ARTIFACT_READY|exe copied|jar copied|node-builder|\[done\]/i.test(tail)) {
         setBuildBtn("Finalizing…", true);
+      } else if (/Skip cargo \(JAR-only/i.test(tail)) {
+        setBuildBtn("Packaging jar…", true);
       } else if (/grace .* late upload/i.test(tail)) {
         setBuildBtn("Waiting upload…", true);
       } else if (/cargo|Finished\s+`?release`?/i.test(tail)) {
@@ -2544,9 +2559,10 @@ async function pollBuildJob(jobId: string): Promise<BuildJobView> {
   throw new Error("timed out waiting for build (is the PC builder online?)");
 }
 
-/** Server-side PE check — never trusts status alone, never loads the PE into JS. */
+/** Server-side artifact check — never trusts status alone, never loads the file into JS. */
 async function probeBuildDownload(
-  jobId: string
+  jobId: string,
+  fmt: "exe" | "jar" = "exe"
 ): Promise<{ ok: true; filename: string; size: number } | { error: string }> {
   const urls = [
     `${API}/build/${encodeURIComponent(jobId)}/probe`,
@@ -2570,8 +2586,10 @@ async function probeBuildDownload(
         size?: number;
         error?: string;
       };
-      if (data.ok && typeof data.size === "number" && data.size >= 1_000_000) {
-        return { ok: true, filename: data.filename || "tc-client.exe", size: data.size };
+      const minBytes = minArtifactBytesForFormat(fmt);
+      if (data.ok && typeof data.size === "number" && data.size >= minBytes) {
+        const fallbackName = fmt === "jar" ? "tc-client.jar" : "tc-client.exe";
+        return { ok: true, filename: data.filename || fallbackName, size: data.size };
       }
       lastErr = data.error || "artifact not ready";
     } catch (e) {
@@ -2595,10 +2613,14 @@ function triggerBuildDownload(jobId: string, filename: string): void {
   a.remove();
 }
 
-async function downloadBuildArtifact(jobId: string, fallbackName: string): Promise<string> {
+async function downloadBuildArtifact(
+  jobId: string,
+  fallbackName: string,
+  fmt: "exe" | "jar" = "exe"
+): Promise<string> {
   let lastErr = "download failed";
   for (let i = 1; i <= 10; i++) {
-    const probe = await probeBuildDownload(jobId);
+    const probe = await probeBuildDownload(jobId, fmt);
     if ("error" in probe) {
       lastErr = probe.error;
       if (probe.error === "unauthorized") throw new Error("unauthorized");
@@ -2613,7 +2635,8 @@ async function downloadBuildArtifact(jobId: string, fallbackName: string): Promi
       );
       if (head.ok) {
         const cl = Number(head.headers.get("content-length") || head.headers.get("x-artifact-size") || 0);
-        if (cl > 0 && cl < 1_000_000) {
+        const minBytes = minArtifactBytesForFormat(fmt);
+        if (cl > 0 && cl < minBytes) {
           lastErr = `artifact too small (${cl})`;
           await new Promise((r) => setTimeout(r, 1000 * i));
           continue;
@@ -2625,7 +2648,7 @@ async function downloadBuildArtifact(jobId: string, fallbackName: string): Promi
     triggerBuildDownload(jobId, probe.filename || fallbackName);
     // Re-probe THIS job only — never fall back to /build/latest (wrong exe)
     await new Promise((r) => setTimeout(r, 600));
-    const confirm = await probeBuildDownload(jobId);
+    const confirm = await probeBuildDownload(jobId, fmt);
     if ("ok" in confirm) {
       return confirm.filename || probe.filename || fallbackName;
     }
@@ -2639,7 +2662,13 @@ async function downloadMyBuild(): Promise<void> {
   buildBusy = true;
   setBuildBtn("Starting…", true);
   try {
-    const start = await fetch(`${API}/build`, { method: "POST", cache: "no-store" });
+    const artifactFormat = selectedBuildFormat();
+    const start = await fetch(`${API}/build`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ format: artifactFormat }),
+    });
     if (start.status === 401) {
       location.reload();
       return;
@@ -2654,21 +2683,28 @@ async function downloadMyBuild(): Promise<void> {
         "Cannot start build",
         "error",
         startData.error ||
-          "Build host not configured (need RustNative repo + cargo on the panel machine)"
+          (artifactFormat === "jar"
+            ? "Build host not configured (need repo + JDK on the panel machine)"
+            : "Build host not configured (need RustNative repo + cargo on the panel machine)")
       );
       return;
     }
+    const fmt = startData.job.artifactFormat === "jar" ? "jar" : artifactFormat;
     toast(
       "Build queued",
       "info",
       startData.job.status === "queued"
-        ? `Position #${startData.job.queuePosition} — full compile, up to ~25 min`
-        : "Compiling new build — download starts when THIS job finishes"
+        ? fmt === "jar"
+          ? `Position #${startData.job.queuePosition} — JAR only, usually a few minutes`
+          : `Position #${startData.job.queuePosition} — full compile, up to ~25 min`
+        : fmt === "jar"
+          ? "Building JAR — download starts when THIS job finishes"
+          : "Compiling new build — download starts when THIS job finishes"
     );
     const job = await pollBuildJob(startData.job.id);
     if (job.status === "done") {
       setBuildBtn("Downloading…", true);
-      const name = await downloadBuildArtifact(job.id, job.filename);
+      const name = await downloadBuildArtifact(job.id, job.filename, fmt);
       toast("Build ready", "success", name);
       return;
     }
@@ -2676,7 +2712,7 @@ async function downloadMyBuild(): Promise<void> {
     if (job.status === "timeout" || job.status === "failed") {
       setBuildBtn("Checking artifact…", true);
       try {
-        const name = await downloadBuildArtifact(job.id, job.filename);
+        const name = await downloadBuildArtifact(job.id, job.filename, fmt);
         toast("Build ready", "success", `${name} (recovered)`);
         return;
       } catch {

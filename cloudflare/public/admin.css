@@ -586,6 +586,17 @@ tbody tr:hover { background: var(--bg2); }
 /* ── TotalControl ───────────────────────────────────── */
 .tc-app .brand__logo { width: 48px; height: 48px; }
 .tc-app .header__right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tc-build-format {
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  max-width: 11rem;
+}
+.tc-build-format:disabled { opacity: 0.55; cursor: not-allowed; }
 .stats--inline {
   display: flex; gap: 8px; margin: 0; padding: 0; background: transparent; border: 0;
 }

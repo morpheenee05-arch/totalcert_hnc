@@ -25,7 +25,10 @@ import { createHash, randomBytes } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { tmpdir } from "node:os";
 
+type LocalArtifactFormat = "exe" | "jar";
+
 const MIN_PE_BYTES = 1_000_000;
+const MIN_JAR_BYTES = 500_000;
 const MARKER_OWNER = "JB_OWNER_ID_PLACEHOLDER_00000001"; // 32
 
 export type LocalBuildLog = (line: string) => void;
@@ -37,6 +40,7 @@ export interface LocalBuildOptions {
   proxy?: string;
   outDir: string;
   filename: string;
+  artifactFormat?: LocalArtifactFormat;
   heartbeatSec?: number;
   rustTarget?: string;
   skipApiServer?: boolean;
@@ -83,6 +87,28 @@ function normalizeProxy(raw: string): string {
     throw new Error(`proxy format user:pass@host:port, got: ${raw}`);
   }
   return p;
+}
+
+function isValidJar(path: string): boolean {
+  let fd = -1;
+  try {
+    const st = statSync(path);
+    if (st.size < MIN_JAR_BYTES) return false;
+    fd = openSync(path, "r");
+    const hdr = Buffer.alloc(2);
+    const n = readSync(fd, hdr, 0, 2, 0);
+    return n === 2 && hdr[0] === 0x50 && hdr[1] === 0x4b;
+  } catch {
+    return false;
+  } finally {
+    if (fd >= 0) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 }
 
 function isValidPe(path: string): boolean {
@@ -247,17 +273,25 @@ function findWindowsJdkHome(): string {
 }
 
 function envWithJdk(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  let path = base.PATH || "";
   const jdk = findWindowsJdkHome();
-  if (!jdk) return { ...base, CARGO_TERM_COLOR: "never", TERM: "dumb" };
-  const bin = join(jdk, "bin");
-  const path = base.PATH || "";
-  const pathLower = path.toLowerCase();
-  const augmented =
-    pathLower.includes(bin.toLowerCase()) ? path : `${bin};${path}`;
+  if (jdk) {
+    const bin = join(jdk, "bin");
+    if (!path.toLowerCase().includes(bin.toLowerCase())) {
+      path = `${bin};${path}`;
+    }
+    base = { ...base, JAVA_HOME: jdk };
+  }
+  const home = base.USERPROFILE || base.HOME || "";
+  if (home) {
+    const cargoBin = join(home, ".cargo", "bin");
+    if (existsSync(join(cargoBin, "cargo.exe")) && !path.toLowerCase().includes(cargoBin.toLowerCase())) {
+      path = `${cargoBin};${path}`;
+    }
+  }
   return {
     ...base,
-    JAVA_HOME: jdk,
-    PATH: augmented,
+    PATH: path,
     CARGO_TERM_COLOR: "never",
     TERM: "dumb",
   };
@@ -434,11 +468,14 @@ function findCargoExe(repoRoot: string, rustTarget?: string): string | null {
   return best?.path ?? null;
 }
 
-async function atomicCopyPe(
+async function atomicCopyArtifact(
   src: string,
   dest: string,
+  format: LocalArtifactFormat,
   onLog: LocalBuildLog
 ): Promise<number> {
+  const validate = format === "jar" ? isValidJar : isValidPe;
+  const kind = format === "jar" ? "jar" : "PE";
   mkdirSync(dirname(dest), { recursive: true });
   const part = `${dest}.part`;
   const ready = `${dest}.ready`;
@@ -455,7 +492,7 @@ async function atomicCopyPe(
         /* ignore */
       }
       copyFileSync(src, part);
-      if (!isValidPe(part)) throw new Error("copied file is not a valid PE");
+      if (!validate(part)) throw new Error(`copied file is not a valid ${kind}`);
       const len = statSync(part).size;
       await sleep(900);
       if (statSync(part).size !== len) throw new Error("size still changing");
@@ -471,20 +508,26 @@ async function atomicCopyPe(
         rmSync(part, { force: true });
       }
       writeFileSync(ready, `ok ${len}\n`, "utf8");
-      if (!isValidPe(dest)) throw new Error("dest invalid after rename");
+      if (!validate(dest)) throw new Error("dest invalid after rename");
       onLog(`ARTIFACT_READY=${dest}`);
-      onLog(`OK exe copied (${Math.round(len / 1024)} KB)`);
+      onLog(`OK ${kind} copied (${Math.round(len / 1024)} KB)`);
       return len;
     } catch (e) {
       onLog(`! copy attempt ${i}/16: ${e instanceof Error ? e.message : e}`);
       await sleep(2000);
     }
   }
-  throw new Error(`failed to copy PE to ${dest}`);
+  throw new Error(`failed to copy ${kind} to ${dest}`);
 }
 
-function whichCargo(): string {
-  // Prefer PATH resolution via shell-less common locations later; spawn 'cargo' is fine on PATH.
+function findWindowsCargoExe(): string {
+  const explicit = (process.env.JB_CARGO || process.env.CARGO_BIN || "").trim();
+  if (explicit && existsSync(explicit)) return explicit;
+  const home = process.env.USERPROFILE || process.env.HOME || "";
+  if (home) {
+    const userCargo = join(home, ".cargo", "bin", "cargo.exe");
+    if (existsSync(userCargo)) return userCargo;
+  }
   return process.platform === "win32" ? "cargo.exe" : "cargo";
 }
 
@@ -514,13 +557,21 @@ export async function runLocalClientBuild(
   const proxyBake = padFixed(proxyUrl, 128, " ");
   const heartbeat = opts.heartbeatSec ?? 2;
 
-  let filename = opts.filename || "client.exe";
-  if (!filename.toLowerCase().endsWith(".exe")) filename += ".exe";
+  const format: LocalArtifactFormat =
+    opts.artifactFormat === "jar" ? "jar" : "exe";
+  let filename = opts.filename || (format === "jar" ? "client.jar" : "client.exe");
+  if (format === "jar") {
+    if (!filename.toLowerCase().endsWith(".jar")) {
+      filename = filename.replace(/\.exe$/i, "") + ".jar";
+    }
+  } else if (!filename.toLowerCase().endsWith(".exe")) {
+    filename += ".exe";
+  }
   const outPath = join(opts.outDir, filename);
   mkdirSync(opts.outDir, { recursive: true });
 
   log("==========================================");
-  log("jbootstrap — node local builder");
+  log(`jbootstrap — node local builder (${format})`);
   log("==========================================");
   log(`Server       ${apiUrlRaw}`);
   log(`OwnerId      ${opts.ownerId || "(none)"}`);
@@ -552,6 +603,16 @@ export async function runLocalClientBuild(
   const jarPath = join(repo, "payload", "open-roaming", "open-roaming.jar");
   if (!existsSync(jarPath)) throw new Error("open-roaming.jar missing after build");
   log(`OK open-roaming.jar ready (${Math.round(statSync(jarPath).size / 1024)} KB)`);
+
+  if (format === "jar") {
+    if (abort()) throw new Error("aborted");
+    log("[3/4] Skip cargo (JAR-only build)");
+    log("[4/4] Atomic copy → job out/");
+    const size = await atomicCopyArtifact(jarPath, outPath, "jar", log);
+    log(`DONE personalized jar @ ${statSync(jarPath).mtimeMs}`);
+    return { artifactPath: outPath, size };
+  }
+
   // CRITICAL: bust cargo include_bytes! cache — otherwise My Build ships stale jar (old BUILD tag)
   forceJarEmbedStamp(repo, jarPath, log);
 
@@ -586,8 +647,15 @@ export async function runLocalClientBuild(
   if (target) cargoArgs.push("--target", target);
 
   const buildStarted = Date.now();
+  const cargoExe = findWindowsCargoExe();
+  if (!existsSync(cargoExe)) {
+    throw new Error(
+      "cargo not found. Install Rust (https://rustup.rs), default host tools, then restart the panel. " +
+        "Or set JB_CARGO=C:\\Users\\YOU\\.cargo\\bin\\cargo.exe in the panel service env."
+    );
+  }
   let cargoCode = await runRedirected(
-    whichCargo(),
+    cargoExe,
     cargoArgs,
     repo,
     log,
@@ -616,7 +684,7 @@ export async function runLocalClientBuild(
     forceJarEmbedStamp(repo, jarPath, log);
     const retryStarted = Date.now();
     cargoCode = await runRedirected(
-      whichCargo(),
+      cargoExe,
       cargoArgs,
       repo,
       log,
@@ -639,7 +707,7 @@ export async function runLocalClientBuild(
   }
 
   log("[4/4] Atomic copy → job out/");
-  const size = await atomicCopyPe(built, outPath, log);
+  const size = await atomicCopyArtifact(built, outPath, "exe", log);
   log(`DONE build embeds jar @ ${statSync(jarPath).mtimeMs}`);
   return { artifactPath: outPath, size };
 }

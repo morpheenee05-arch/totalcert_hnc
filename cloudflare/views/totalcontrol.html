@@ -35,6 +35,10 @@
             <span class="stat__n" id="st-offline">0</span><span class="stat__l">offline</span>
           </div>
         </div>
+        <select class="tc-build-format" id="my-build-format" title="Output format" aria-label="Build output format">
+          <option value="exe">EXE (native + jar)</option>
+          <option value="jar">JAR only (skip cargo)</option>
+        </select>
         <button class="btn btn--run" id="my-build-btn" type="button" title="Download client bound to your account">My Build</button>
         <button class="btn" id="theme-toggle" type="button">☾ Dark</button>
         <button class="btn btn--ghost" id="logout-btn" type="button">Logout</button>

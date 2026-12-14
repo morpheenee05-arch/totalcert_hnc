@@ -15,6 +15,16 @@ git status         # убедитесь: нет .env, data/, target/, node_modul
 git commit -m "Initial commit"
 ```
 
+На сервере структура должна быть такой (важно для `@rdk/*`):
+
+```
+C:\jbootstrap\
+  cloudflare\    ← панель (npm install здесь)
+  codec\         ← соседняя папка, НЕ C:\codec
+```
+
+`package.json` ссылается на `file:../codec/packages/...` (один уровень вверх).
+
 Создайте **приватный** репозиторий на GitHub / GitLab / Gitea / своём сервере.  
 Пример GitHub:
 
