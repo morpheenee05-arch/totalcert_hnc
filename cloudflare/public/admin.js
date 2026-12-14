@@ -1,0 +1,1 @@
+(()=>{var a,o=(a=window.__ADMIN_BASE__)!=null?a:"",i=`${o}/api`;async function c(){var n;let t=document.getElementById("pages-list");if(t)try{let s=await(await fetch(`${i}/pages`)).json();t.textContent=JSON.stringify((n=s.pages)!=null?n:[],null,2)}catch(e){t.textContent=String(e)}}c();})();

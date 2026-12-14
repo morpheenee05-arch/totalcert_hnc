@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>RDK — remote desktop demo</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; background: #0b0f14; color: #e6edf3; font: 14px/1.5 system-ui, sans-serif; }
+    header { display: flex; gap: 16px; align-items: center; padding: 10px 16px; background: #131a22; }
+    header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+    #status { font-size: 13px; }
+    #status.on { color: #3fb950; }
+    #status.off { color: #f85149; }
+    #stats { margin-left: auto; font-family: monospace; font-size: 12px; color: #8b949e; }
+    button { background: #21262d; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+    button:hover { background: #30363d; }
+    main { display: flex; justify-content: center; padding: 16px; }
+    canvas { max-width: 100%; background: #000; border: 1px solid #30363d; border-radius: 8px; cursor: crosshair; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>RDK remote desktop</h1>
+    <span id="status" class="off">connecting…</span>
+    <button id="keyframe">keyframe</button>
+    <button id="q-high">качество ↑</button>
+    <button id="q-low">качество ↓</button>
+    <span id="stats"></span>
+  </header>
+  <main>
+    <canvas id="screen" width="960" height="540"></canvas>
+  </main>
+  <script type="module">
+    import { RemoteViewer } from './vendor/remote-viewer.js';
+
+    const params = new URLSearchParams(location.search);
+    const statusEl = document.getElementById('status');
+    const statsEl = document.getElementById('stats');
+
+    const viewer = new RemoteViewer({
+      url: location.origin,
+      clientId: params.get('clientId') ?? 'demo-machine',
+      token: params.get('token') ?? undefined,
+      canvas: document.getElementById('screen'),
+      onAgentStatus(online) {
+        statusEl.textContent = online ? 'agent online' : 'agent offline';
+        statusEl.className = online ? 'on' : 'off';
+      },
+      onStats(s) {
+        statsEl.textContent = `${s.codec ?? '…'} ${s.width}×${s.height} · ${s.fps} fps · ${s.kbps} kbit/s`;
+      },
+    });
+    viewer.connect();
+
+    document.getElementById('keyframe').onclick = () => viewer.requestKeyframe();
+    document.getElementById('q-high').onclick = () => viewer.setQuality({ quality: 85, fps: 25 });
+    document.getElementById('q-low').onclick = () => viewer.setQuality({ quality: 40, fps: 10 });
+  </script>
+</body>
+</html>

@@ -1,0 +1,38 @@
+# Манифест установщика.
+#
+# Установщик (Rust) и payload (Java) — разные проекты:
+#   payload/open-roaming  — исходники и сборка jar
+#   этот файл             — что вшить и как запускать после установки JVM
+#
+# embedded_jar = true  → байты jar уже внутри exe (include_bytes!),
+# при запуске извлекаются на диск и стартуют через установленную Java.
+
+[app]
+name = "open-roaming"
+embedded_jar = true
+main_class = "dev.jbootstrap.payload.OpenRoaming"
+
+[jdk]
+# Мажорная версия Java. Если в системе уже есть такая или новее — она и
+# используется; иначе скачивается Temurin.
+version = 21
+# "jre" вдвое легче "jdk" и достаточен для запуска готового приложения.
+image = "jre"
+# Своя JRE в %LOCALAPPDATA%\jbootstrap — агент не зависит от системной Java.
+allow_system = false
+
+[jvm]
+args = ["-Xmx64m"]
+properties = { "file.encoding" = "UTF-8" }
+
+[maven]
+repositories = [
+    { name = "central", url = "https://repo1.maven.org/maven2" },
+]
+boms = []
+
+# У демо-payload внешних Maven-зависимостей нет.
+[dependencies]
+
+[proxy]
+url = ""

@@ -1,0 +1,21 @@
+{
+  "name": "@rdk/agent-bridge",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Local IPC bridge between the Node agent core and an external platform process (Java/C++/Python) that owns screen capture and OS input",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src",
+    "index.d.ts"
+  ],
+  "dependencies": {
+    "@rdk/protocol": "*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@rdk/agent": "*"
+  }
+}

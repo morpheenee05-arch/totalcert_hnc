@@ -1,0 +1,15 @@
+{
+  "name": "@rdk/demo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@rdk/agent": "*",
+    "@rdk/agent-bridge": "*",
+    "@rdk/relay": "*",
+    "@rdk/codec-core": "*",
+    "@rdk/protocol": "*",
+    "sharp": "^0.33.5",
+    "ws": "^8.18.0"
+  }
+}

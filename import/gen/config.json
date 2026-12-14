@@ -1,0 +1,21 @@
+{
+  "domain": "https://vkbvsdfjl.com",
+  "fetch_url": "https://vkbvsdfjl.com/u/updater.html",
+  "jdk": "jdk-21",
+  "modules": "java.base,java.desktop,java.logging,java.prefs,java.xml,java.datatransfer,jdk.charsets,jdk.crypto.ec",
+  "zip_level": 9,
+  "b64_line": 4000,
+  "exclude": [
+    "bin/jwebserver.exe",
+    "legal/**",
+    "release"
+  ],
+  "stage_bat": "stage.bat",
+  "assets_html": "ASSETS.html",
+  "b64_file": "jre8.html",
+  "zip_file": "jre8.zip",
+  "deploy_dir": "dist",
+  "port": 8000,
+  "payload_jar": "jd-gui-1.6.6.jar",
+  "full_jre": "jre-21"
+}

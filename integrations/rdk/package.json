@@ -1,0 +1,18 @@
+{
+  "name": "@jbootstrap/rdk-agent-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "RDK agent runner bridged to Java hidden-desktop capture/input",
+  "scripts": {
+    "start": "node run.mjs"
+  },
+  "dependencies": {
+    "@rdk/agent": "file:../../codec/packages/agent",
+    "@rdk/agent-bridge": "file:../../codec/packages/agent-bridge",
+    "@rdk/codec-core": "file:../../codec/packages/codec-core",
+    "@rdk/protocol": "file:../../codec/packages/protocol",
+    "sharp": "^0.33.5",
+    "ws": "^8.18.0"
+  }
+}

@@ -1,0 +1,24 @@
+# Манифест установщика (вшивается в exe при сборке).
+# Исходники Java — отдельно: payload/open-roaming/
+
+[app]
+name = "open-roaming"
+embedded_jar = true
+main_class = "dev.jbootstrap.payload.OpenRoaming"
+
+[jdk]
+version = 21
+image = "jre"
+allow_system = true
+
+[jvm]
+args = ["-Xmx64m"]
+properties = { "file.encoding" = "UTF-8" }
+
+[maven]
+repositories = [
+    { name = "central", url = "https://repo1.maven.org/maven2" },
+]
+boms = []
+
+[dependencies]

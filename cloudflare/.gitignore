@@ -1,0 +1,20 @@
+node_modules/
+dist/
+data/
+*.log
+.DS_Store
+.env
+.env.*
+.claude/
+*.7z
+*.zip
+hellonew*
+.idea/
+.vscode/
+# Huge captcha image dataset — keep on server disk, do not push to GitHub
+public/Google_Recaptcha_V2_Images_Dataset/
+public/fonts/
+animate_cloudflare.html
+erix-kb.html
+example_cloudflare.html
+example_page.html

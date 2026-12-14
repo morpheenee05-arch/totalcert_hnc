@@ -1,0 +1,49 @@
+# ── Rust / launcher ──────────────────────────────────────────
+/target/
+/.jb-data
+/dist/*
+!/dist/ПРОЧТИ.txt
+!/dist/jbootstrap.toml
+/src/embedded_jar_rev.txt
+
+# ── Java payloads ───────────────────────────────────────────
+payload/open-roaming/lib/
+payload/open-roaming/out/
+payload/open-roaming/open-roaming.jar
+payload/api-server/out/
+payload/api-server/api-server.jar
+
+# ── Node (all packages) ─────────────────────────────────────
+**/node_modules/
+
+# ── Panel build output & runtime data (do not commit DB/builds) ─
+cloudflare/dist/
+cloudflare/data/
+cloudflare/.env
+cloudflare/.env.*
+!cloudflare/.env.example
+
+# ── Secrets (anywhere) ──────────────────────────────────────
+.env
+.env.*
+!.env.example
+**/*.pem
+**/credentials*.json
+
+# ── OS / IDE ────────────────────────────────────────────────
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+.claude/
+*.log
+*.7z
+
+# ── Large local bundles (re-download / ship separately) ─────
+import/jdk-21/
+import/jre-21/
+cloudflare/public/Google_Recaptcha_V2_Images_Dataset/
+
+# ── Misc archives (keep rdk-agent.zip tracked if you want panel to serve it;
+#    comment next line in if you commit prebuilt zip under public/rdk/) ─
+# cloudflare/public/rdk/rdk-agent.zip

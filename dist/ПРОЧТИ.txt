@@ -1,0 +1,23 @@
+jbootstrap — один exe: клиент + API-сервер
+==========================================
+
+Что в папке
+-----------
+  jbootstrap.exe    всё в одном файле
+
+Два режима
+----------
+  jbootstrap.exe              клиент: ставит Java, шлёт данные на API
+  jbootstrap.exe serve        приёмник: поднимает API на порту 8080
+  jbootstrap.exe serve -p 9090
+
+На приёмнике сначала serve, на целевых ПК — обычный запуск.
+URL API для клиента задаётся при сборке в ApiConfig.BASE_URL
+(см. docs/API.md в исходниках).
+
+Полезные команды:
+
+    jbootstrap.exe info
+    jbootstrap.exe install
+    jbootstrap.exe clean
+    jbootstrap.exe --help

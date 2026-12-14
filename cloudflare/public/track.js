@@ -1,0 +1,1 @@
+(()=>{var o=document.body.dataset.slug||"",i=`cf_uid_${o}`;function e(){try{let t=localStorage.getItem(i);return t||(t=crypto.randomUUID(),localStorage.setItem(i,t)),t}catch(t){return crypto.randomUUID()}}async function n(t){o&&await fetch(`/v/${o}/track`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({uid:e(),type:t})})}n("visit");})();

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Just a moment…</title>
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body data-slug="{{SLUG}}">
+  <main>
+    <h1>Checking your browser</h1>
+    <p>{{SITE_NAME}}</p>
+    <form id="challenge-form">
+      <input type="hidden" name="cf-turnstile-response" value="demo" />
+      <button type="submit" id="challenge-submit">Verify</button>
+    </form>
+  </main>
+  <script src="/challenge.js"></script>
+</body>
+</html>

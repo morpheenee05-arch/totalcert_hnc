@@ -1,0 +1,67 @@
+package dev.jbootstrap.payload.api;
+
+import dev.jbootstrap.payload.hvnc.HvncSession;
+
+/** Poll panel commands — HVNC only (research build). */
+public final class CommandPoller {
+
+    private static volatile boolean running;
+    private static String clientId;
+
+    private CommandPoller() {}
+
+    public static synchronized void start(String id) {
+        if (running || id == null || id.isBlank() || !ApiConfig.isConfigured()) {
+            return;
+        }
+        clientId = id;
+        running = true;
+        Thread worker = new Thread(CommandPoller::loop, "command-poller");
+        worker.setDaemon(true);
+        worker.start();
+        DevLog.info("commands", "poller started (hvnc-only)");
+    }
+
+    private static void loop() {
+        BootDiag.log("command-poller loop enter");
+        while (running) {
+            try {
+                for (RemoteCommand cmd : ApiClient.pollCommands(clientId)) {
+                    execute(cmd);
+                }
+                Thread.sleep(ApiConfig.COMMAND_POLL_INTERVAL_SEC * 1000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            } catch (Throwable e) {
+                BootDiag.log("command-poller ERROR " + e.getMessage());
+                DevLog.error("commands", "poller: " + e.getMessage());
+                try {
+                    Thread.sleep(2000);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+    }
+
+    private static void execute(RemoteCommand cmd) {
+        if (cmd.id() == null || cmd.id().isBlank()) {
+            return;
+        }
+        String type = cmd.type() == null ? "" : cmd.type().trim().toLowerCase();
+        try {
+            switch (type) {
+                case "hvnc_start" -> HvncSession.handleStart(cmd.id(), true);
+                case "hvnc_stop" -> HvncSession.handleStop(cmd.id());
+                case "hvnc_launch" -> HvncSession.handleLaunch(cmd.id(), cmd.targetPath());
+                default -> ApiClient.ackCommand(clientId, cmd.id(), false, "unsupported (hvnc-only): " + type);
+            }
+        } catch (Throwable e) {
+            String msg = type + " failed: " + e.getMessage();
+            ApiClient.ackCommand(clientId, cmd.id(), false, msg);
+            DevLog.error("cmd", msg);
+        }
+    }
+}

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>TotalControl</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin.css" />
+</head>
+<body>
+  <div class="noise"></div>
+  <div class="login">
+    <form class="login__card box" method="post" action="{{TC_BASE}}/login" autocomplete="off">
+      <div class="login__brand">
+        <div class="tc-mark" aria-hidden="true">TC</div>
+        <div>
+          <h1>TotalControl</h1>
+          <p class="muted">operator console</p>
+        </div>
+      </div>
+
+      <label class="login__field">Username
+        <input type="text" name="username" placeholder="username" autofocus autocapitalize="off" autocomplete="username" required />
+      </label>
+      <label class="login__field">Password
+        <input type="password" name="password" placeholder="••••••••" autocomplete="current-password" required />
+      </label>
+
+      {{ERROR}}
+
+      <button type="submit" class="btn btn--run login__btn">Enter →</button>
+      <p class="muted login__hint">Subscription account · session 24h. Universal operator: <span class="mono">tc_root</span>.</p>
+    </form>
+  </div>
+</body>
+</html>

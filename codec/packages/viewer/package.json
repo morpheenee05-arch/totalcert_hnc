@@ -1,0 +1,14 @@
+{
+  "name": "@rdk/viewer",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/remote-viewer.js",
+  "exports": {
+    ".": "./src/remote-viewer.js"
+  },
+  "files": [
+    "src",
+    "index.d.ts"
+  ],
+  "browser": true
+}

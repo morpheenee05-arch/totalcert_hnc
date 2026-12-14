@@ -1,0 +1,23 @@
+{
+  "name": "remote-desktop-kit",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Modular browser remote-desktop stack: binary protocol, relay server, codecs (JPEG tiles / H.264), agent and viewer",
+  "workspaces": [
+    "packages/protocol",
+    "packages/relay",
+    "packages/codec-core",
+    "packages/agent",
+    "packages/agent-bridge",
+    "packages/demo"
+  ],
+  "scripts": {
+    "test": "node --test \"packages/*/test/*.test.js\"",
+    "demo": "node packages/demo/start.js",
+    "demo-bridge": "node packages/demo/start-bridge.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

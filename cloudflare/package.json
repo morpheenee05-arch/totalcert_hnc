@@ -1,0 +1,36 @@
+{
+  "name": "cf-challenge",
+  "version": "1.0.4",
+  "private": true,
+  "description": "Cloudflare-style human verification (interstitial) page — demo built on Node + TypeScript + Express, ready to swap in real Turnstile.",
+  "type": "module",
+  "scripts": {
+    "vendor:rdk": "node scripts/vendor-rdk.mjs",
+    "build:client": "npm run vendor:rdk && esbuild src/client/challenge.ts src/client/admin.ts src/client/super-admin.ts src/client/totalcontrol.ts --bundle --minify --target=es2018 --outdir=public && esbuild src/client/track-page.ts --bundle --minify --target=es2018 --outfile=public/track.js && esbuild src/client/captcha-challenge.ts --bundle --minify --target=es2018 --outfile=public/captcha-challenge.js",
+    "build:server": "tsc -p tsconfig.json",
+    "build": "npm run build:client && npm run build:server",
+    "dev:client": "esbuild src/client/challenge.ts src/client/admin.ts src/client/super-admin.ts src/client/totalcontrol.ts --bundle --watch --sourcemap --target=es2018 --outdir=public & esbuild src/client/track-page.ts --bundle --watch --sourcemap --target=es2018 --outfile=public/track.js & esbuild src/client/captcha-challenge.ts --bundle --watch --sourcemap --target=es2018 --outfile=public/captcha-challenge.js",
+    "dev:server": "tsx watch src/server/index.ts",
+    "dev": "npm run build:client && npm run dev:server",
+    "start": "node dist/server/index.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit"
+  },
+  "dependencies": {
+    "@rdk/relay": "file:../../codec/packages/relay",
+    "@rdk/protocol": "file:../../codec/packages/protocol",
+    "express": "^4.19.2",
+    "geoip-lite": "^1.4.10",
+    "multer": "^1.4.5-lts.1",
+    "ws": "^8.21.1"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/geoip-lite": "^1.4.4",
+    "@types/multer": "^2.1.0",
+    "@types/node": "^20.14.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.21.5",
+    "tsx": "^4.15.0",
+    "typescript": "^5.4.5"
+  }
+}

@@ -1,0 +1,57 @@
+[package]
+name = "jbootstrap"
+version = "0.1.0"
+edition = "2024"
+description = "Нативный лаунчер java-приложений: ставит JVM и зависимости Maven, затем запускает приложение"
+license = "MIT"
+publish = false
+
+[lib]
+name = "jbootstrap"
+path = "src/lib.rs"
+
+[[bin]]
+name = "jbootstrap"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1.91"
+clap = { version = "4.6.4", features = ["derive"] }
+directories = "6.0.0"
+flate2 = "1.1.9"
+futures-util = "0.3.33"
+hex = "0.4.3"
+indicatif = "0.18.6"
+quick-xml = "0.41.0"
+reqwest = { version = "0.13.4", default-features = false, features = ["rustls", "json", "stream", "charset", "http2", "gzip", "system-proxy"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.151"
+sha1 = "0.11.0"
+sha2 = "0.11.0"
+tar = "0.4.46"
+thiserror = "2.0.19"
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "macros", "fs", "process", "io-util", "time", "sync"] }
+toml = "1.1.3"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "registry"] }
+zip = "8.6.0"
+
+# Лаунчер распространяется как один exe: размер и время старта важнее
+# скорости компиляции.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+tokio = { version = "1.53.1", features = ["net", "rt-multi-thread", "macros"] }
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_System_Console",
+    "Win32_System_Registry",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Foundation",
+] }

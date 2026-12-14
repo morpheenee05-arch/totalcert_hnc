@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>TotalControl</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin.css?v={{TC_VERSION}}" />
+  <script>window.__TC_BASE__ = "{{TC_BASE}}"; window.__TC_VERSION__ = "{{TC_VERSION}}";</script>
+</head>
+<body>
+  <div class="noise"></div>
+
+  <div class="app tc-app">
+    <header class="header">
+      <div class="brand">
+        <div class="tc-mark" aria-hidden="true">TC</div>
+        <div>
+          <h1>TotalControl <span class="tc-ver" id="tc-ver">v{{TC_VERSION}}</span></h1>
+          <p class="muted">agents · control · terminal</p>
+        </div>
+      </div>
+      <div class="header__right">
+        <div class="stats stats--inline stats--3">
+          <div class="stat stat--active">
+            <span class="stat__n" id="st-clients">0</span><span class="stat__l">clients</span>
+          </div>
+          <div class="stat stat--green">
+            <span class="stat__n" id="st-online">0</span><span class="stat__l">online</span>
+          </div>
+          <div class="stat">
+            <span class="stat__n" id="st-offline">0</span><span class="stat__l">offline</span>
+          </div>
+        </div>
+        <button class="btn btn--run" id="my-build-btn" type="button" title="Download client bound to your account">My Build</button>
+        <button class="btn" id="theme-toggle" type="button">☾ Dark</button>
+        <button class="btn btn--ghost" id="logout-btn" type="button">Logout</button>
+      </div>
+    </header>
+
+    <nav class="tc-nav" id="tc-nav" hidden>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn active" data-tab="keyboard">Keyboard</button>
+        <button type="button" class="tc-nav__pop" data-pop="keyboard" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="files">Files</button>
+        <button type="button" class="tc-nav__pop" data-pop="files" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="screen">Screen</button>
+        <button type="button" class="tc-nav__pop" data-pop="screen" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="hvnc">HVNC</button>
+        <button type="button" class="tc-nav__pop" data-pop="hvnc" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="terminal">Terminal</button>
+        <button type="button" class="tc-nav__pop" data-pop="terminal" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="tasks">Task Manager</button>
+        <button type="button" class="tc-nav__pop" data-pop="tasks" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="chrome">Chrome Setup</button>
+        <button type="button" class="tc-nav__pop" data-pop="chrome" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="proxy">Reverse Proxy</button>
+        <button type="button" class="tc-nav__pop" data-pop="proxy" title="Open as window">⧉</button>
+      </div>
+      <div class="tc-nav__item">
+        <button type="button" class="tc-nav__btn" data-tab="logs">Dev Logs</button>
+        <button type="button" class="tc-nav__pop" data-pop="logs" title="Open as window">⧉</button>
+      </div>
+    </nav>
+
+    <div class="tc-workspace">
+      <section class="box tc-clients">
+        <div class="box__head">
+          <span>CLIENTS</span>
+          <span class="tag" id="clients-count">0</span>
+        </div>
+        <div class="tc-clients__tools" id="clients-tools">
+          <input
+            class="tc-clients__search"
+            id="cli-search"
+            type="search"
+            placeholder="Search name, user, IP, OS…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <div class="tc-clients__chips" id="cli-status" role="group" aria-label="Status filter">
+            <button type="button" class="tc-chip active" data-status="all">All</button>
+            <button type="button" class="tc-chip" data-status="online">Online</button>
+            <button type="button" class="tc-chip" data-status="offline">Offline</button>
+            <button type="button" class="tc-chip" data-status="admin">Admin</button>
+          </div>
+          <div class="tc-clients__filters">
+            <select class="tc-clients__select" id="cli-activity" title="Activity">
+              <option value="any">Any time</option>
+              <option value="1h">Active · 1h</option>
+              <option value="24h">Active · 24h</option>
+              <option value="7d">Active · 7d</option>
+              <option value="30d">Active · 30d</option>
+              <option value="stale">Stale · 7d+</option>
+            </select>
+            <select class="tc-clients__select" id="cli-sort" title="Sort">
+              <option value="recent">Recent</option>
+              <option value="online">Online first</option>
+              <option value="name">Name A–Z</option>
+              <option value="name-desc">Name Z–A</option>
+            </select>
+            <button type="button" class="btn btn--ghost btn--sm" id="cli-add-group" title="Create group">+ Group</button>
+          </div>
+        </div>
+        <div id="clients-list" class="tc-list"></div>
+      </section>
+
+      <section class="box box--main tc-detail">
+        <div class="box__head tc-detail-head">
+          <span id="detail-title">SELECT CLIENT</span>
+          <button type="button" class="btn btn--ghost btn--sm" id="detail-pop" hidden title="Open current tab as window">⧉ Window</button>
+        </div>
+        <div id="detail-empty" class="empty tc-detail-empty" hidden>All tools are open as windows — use the dock below or pop one back.</div>
+        <div id="events-panel" class="tc-events"></div>
+        <div id="files-panel" class="tc-files" hidden></div>
+        <div id="screen-panel" class="tc-screen" hidden></div>
+        <div id="hvnc-panel" class="tc-screen" hidden></div>
+        <div id="terminal-panel" class="tc-term" hidden></div>
+        <div id="tasks-panel" class="tc-tasks" hidden></div>
+        <div id="chrome-panel" class="tc-tasks" hidden></div>
+        <div id="proxy-panel" class="tc-tasks" hidden></div>
+        <div id="logs-panel" class="tc-logs" hidden></div>
+      </section>
+
+      <aside class="box tc-side">
+        <div class="box__head">
+          <span>CLIENT INFO</span>
+        </div>
+        <div id="detail-meta" class="tc-side__body">
+          <div class="empty">Select a client</div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="tc-windows" class="tc-windows" aria-live="off"></div>
+  <div id="tc-dock" class="tc-dock" hidden></div>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <div id="modal" class="modal" hidden>
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__card box" role="dialog" aria-modal="true">
+      <div class="modal__title" id="modal-title">Confirm</div>
+      <p class="modal__text" id="modal-text"></p>
+      <div class="modal__actions">
+        <button class="btn" id="modal-cancel" type="button" data-close>Cancel</button>
+        <button class="btn btn--run" id="modal-confirm" type="button">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="deploy-modal" class="modal" hidden>
+    <div class="modal__backdrop" data-close></div>
+    <div class="modal__card box" role="dialog" aria-modal="true">
+      <div class="modal__title">Deploy copy</div>
+      <p class="modal__text muted">Copy agent exe to a folder on the client PC (full payload).</p>
+      <label class="tc-deploy-label" for="deploy-path">Target folder</label>
+      <input class="tc-deploy-input" id="deploy-path" type="text" placeholder="C:\Users\name\Desktop" />
+      <div class="tc-deploy-presets">
+        <button class="btn btn--ghost btn--sm" id="deploy-preset-desktop" type="button">Desktop</button>
+        <button class="btn btn--ghost btn--sm" id="deploy-preset-docs" type="button">Documents</button>
+      </div>
+      <label class="tc-deploy-check">
+        <input type="checkbox" id="deploy-autostart" checked /> Keep AppData autostart
+      </label>
+      <div class="modal__actions">
+        <button class="btn" type="button" data-close>Cancel</button>
+        <button class="btn btn--run" id="deploy-confirm" type="button">Queue deploy</button>
+      </div>
+    </div>
+  </div>
+
+  <input type="file" id="fm-upload-input" hidden />
+  <input type="file" id="fm-run-mem-input" hidden />
+
+  <script src="/totalcontrol.js?v={{TC_VERSION}}"></script>
+</body>
+</html>
