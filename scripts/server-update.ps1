@@ -16,9 +16,35 @@ if (-not $SkipPull) {
     if (-not (Test-Path (Join-Path $Root ".git"))) {
         Write-Error "No .git here. Clone the repo first (see docs/GIT-SERVER.md)."
     }
+    # Built panel assets are in git but always rebuilt below — discard local edits so pull never blocks.
+    $builtPanelAssets = @(
+        "cloudflare/public/totalcontrol.js",
+        "cloudflare/public/super-admin.js",
+        "cloudflare/public/challenge.js",
+        "cloudflare/public/admin.js",
+        "cloudflare/public/track.js",
+        "cloudflare/public/captcha-challenge.js",
+        "cloudflare/public/admin.css"
+    )
+    foreach ($rel in $builtPanelAssets) {
+        $dirty = git status --porcelain -- $rel 2>$null
+        if ($dirty) {
+            Write-Host "    restore $rel (stale local build; npm run build runs next)"
+            git restore --worktree -- $rel 2>$null
+            if ($LASTEXITCODE -ne 0) { git checkout -- $rel 2>$null }
+        }
+    }
     Write-Host "==> git pull origin $Branch"
     git fetch origin $Branch
     git pull origin $Branch
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host ""
+        Write-Host "If pull still fails (other local edits), either commit them or run:" -ForegroundColor Yellow
+        Write-Host "  git stash push -u -m server-pre-pull" -ForegroundColor Yellow
+        Write-Host "  git pull origin $Branch" -ForegroundColor Yellow
+        Write-Host "  .\scripts\server-update.ps1 -SkipPull" -ForegroundColor Yellow
+        exit $LASTEXITCODE
+    }
 }
 
 if (-not $SkipCodec) {

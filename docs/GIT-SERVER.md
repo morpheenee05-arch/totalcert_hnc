@@ -111,6 +111,32 @@ git push
 
 На **сервере**: `git pull` + `server-update.ps1`.
 
+### `git pull` ругается на `cloudflare/public/totalcontrol.js`
+
+На сервере после `npm run build` этот файл часто **локально отличается** от того, что в remote. Для деплоя это не важно — панель всё равно пересобирается.
+
+Быстро:
+
+```powershell
+git restore cloudflare/public/totalcontrol.js
+git pull
+.\scripts\server-update.ps1 -SkipPull
+```
+
+Или одной командой (скрипт сам сбросит собранные `public/*` и сделает pull):
+
+```powershell
+.\scripts\server-update.ps1
+```
+
+Если блокируют **другие** файлы (например свой `.env` — он в gitignore и не мешает):
+
+```powershell
+git stash push -u -m "server-pre-pull"
+git pull
+.\scripts\server-update.ps1 -SkipPull
+```
+
 ---
 
 ## 4. Подключить свой remote к уже существующему clone на сервере
